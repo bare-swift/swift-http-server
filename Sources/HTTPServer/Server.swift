@@ -117,7 +117,7 @@ struct Context: Sendable {
                 }
             } catch {
                 if registered { guard tracker.leave(connection.id) else { return false } }
-                return try await reject(error == .headTooLarge ? 431 : 400, &connection)
+                return try await reject(error == .headTooLarge || error == .tooManyHeaders ? 431 : 400, &connection)
             }
             if !registered {
                 guard tracker.enter(connection.id, connection.stream, .head) else { return false }

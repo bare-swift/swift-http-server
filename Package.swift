@@ -36,6 +36,7 @@ let package = Package(
             dependencies: [
                 "HTTPServer",
                 .product(name: "HTTP", package: "swift-http"),
+                .product(name: "HTTP1", package: "swift-http1"),
                 .product(name: "Net", package: "swift-net"),
                 .product(name: "Bytes", package: "swift-bytes"),
                 .product(name: "HTTPDate", package: "swift-httpdate"),
