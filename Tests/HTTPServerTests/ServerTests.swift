@@ -9,6 +9,7 @@ import Glibc
 import AsyncSignal
 import Bytes
 import HTTP
+import HTTP1
 import HTTPDate
 import Net
 import Synchronization
@@ -203,10 +204,10 @@ private func exchange(_ request: String) async throws -> String {
 
 /// Starts a server with `options`, runs `body`, then stops it.
 private func withServer<R>(
-    options: Options, _ body: (SocketAddress) async throws -> R
+    config: ServerConfig = ServerConfig(), options: Options, _ body: (SocketAddress) async throws -> R
 ) async throws -> R {
     let listener = try TCPListener.bind(.v4(.loopback, port: 0))
-    let server = Task { await Server.serve(listener, options: options, handler: routes) }
+    let server = Task { await Server.serve(listener, config: config, options: options, handler: routes) }
     defer { server.cancel() }
     let address = try listener.localAddress
     let result: R
@@ -247,6 +248,43 @@ private func send(_ request: [UInt8], to address: SocketAddress) async throws ->
         }
         #expect(reply.hasPrefix("HTTP/1.1 200 OK\r\n"))
         #expect(reply.hasSuffix("\r\n\r\n0123456789"))
+    }
+
+    /// A head of exactly `bytes` bytes, with `connection: close`.
+    private func head(bytes: Int) -> [UInt8] {
+        let start = "GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\nx-pad: "
+        let end = "\r\n\r\n"
+        let pad = bytes - start.utf8.count - end.utf8.count
+        return Array((start + String(repeating: "a", count: pad) + end).utf8)
+    }
+
+    @Test func headAtTheByteLimitIsAccepted() async throws {
+        let config = ServerConfig(maxHeadBytes: 256)
+        let at = try await withServer(config: config, options: Options()) { address in
+            try await send(head(bytes: 256), to: address)
+        }
+        #expect(at.hasPrefix("HTTP/1.1 200 OK\r\n"))
+        let over = try await withServer(config: config, options: Options()) { address in
+            try await send(head(bytes: 257), to: address)
+        }
+        #expect(over.hasPrefix("HTTP/1.1 431 "))
+    }
+
+    @Test func headersAtTheCountLimitAreAccepted() async throws {
+        let config = ServerConfig(maxHeaders: 4)
+        func request(headers: Int) -> [UInt8] {
+            var text = "GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n"
+            for i in 0..<(headers - 2) { text += "x-\(i): y\r\n" }
+            return Array((text + "\r\n").utf8)
+        }
+        let at = try await withServer(config: config, options: Options()) { address in
+            try await send(request(headers: 4), to: address)
+        }
+        #expect(at.hasPrefix("HTTP/1.1 200 OK\r\n"))
+        let over = try await withServer(config: config, options: Options()) { address in
+            try await send(request(headers: 5), to: address)
+        }
+        #expect(over.hasPrefix("HTTP/1.1 431 "))
     }
 
     @Test func oversizedChunkedBodyIs413() async throws {

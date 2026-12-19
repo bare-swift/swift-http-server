@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A request with more headers than `ServerConfig.maxHeaders` is answered with 431, as documented, instead of 400.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added
