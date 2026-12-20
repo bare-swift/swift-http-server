@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Copyright (c) 2026 The bare-swift Project Authors.
 
-// A server and a client built from swift-http-server, swift-http1 and swift-net. They are
+// A server, a WebSocket echo server and a client built from swift-http-server, swift-http1 and swift-net. They are
 // examples, not published products.
 
 import PackageDescription
@@ -17,7 +17,8 @@ let package = Package(
         .package(url: "https://github.com/bare-swift/swift-net.git", from: "0.3.0"),
         .package(url: "https://github.com/bare-swift/swift-bytes.git", from: "1.0.0"),
         .package(url: "https://github.com/bare-swift/swift-httpdate.git", from: "0.1.0"),
-        .package(url: "https://github.com/bare-swift/swift-signal.git", from: "0.1.0")
+        .package(url: "https://github.com/bare-swift/swift-signal.git", from: "0.1.0"),
+        .package(url: "https://github.com/bare-swift/swift-websocket.git", from: "0.1.0")
     ],
     targets: [
         .target(
@@ -28,7 +29,8 @@ let package = Package(
                 .product(name: "HTTP", package: "swift-http"),
                 .product(name: "Net", package: "swift-net"),
                 .product(name: "Bytes", package: "swift-bytes"),
-                .product(name: "HTTPDate", package: "swift-httpdate")
+                .product(name: "HTTPDate", package: "swift-httpdate"),
+                .product(name: "WebSocket", package: "swift-websocket")
             ]
         ),
         .executableTarget(
@@ -41,6 +43,15 @@ let package = Package(
             ]
         ),
         .executableTarget(name: "Fetch", dependencies: ["HTTPExamples"]),
+        .executableTarget(
+            name: "Echo",
+            dependencies: [
+                "HTTPExamples",
+                .product(name: "HTTPServer", package: "swift-http-server"),
+                .product(name: "Net", package: "swift-net"),
+                .product(name: "AsyncSignal", package: "swift-signal")
+            ]
+        ),
         .executableTarget(
             name: "ServeLoad",
             dependencies: [
@@ -57,7 +68,8 @@ let package = Package(
                 .product(name: "HTTPServer", package: "swift-http-server"),
                 .product(name: "HTTP", package: "swift-http"),
                 .product(name: "Net", package: "swift-net"),
-                .product(name: "Bytes", package: "swift-bytes")
+                .product(name: "Bytes", package: "swift-bytes"),
+                .product(name: "WebSocket", package: "swift-websocket")
             ]
         )
     ]

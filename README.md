@@ -47,10 +47,33 @@ await Server.serve(listener, options: Options(shutdown: shutdown)) { request in
 | `Options.idleTimeout` | 30 s | close |
 
 - Graceful shutdown (`Shutdown`, optionally on signals via swift-signal): stop accepting, close idle connections, let requests in flight finish with `connection: close`.
+- Protocol upgrades: answer `101 Switching Protocols` with an `upgrade` handler and it takes over the connection (`Server.Upgraded`). On shutdown its read side ends, so it can close in its own protocol.
+
+## WebSocket
+
+With [swift-websocket](https://github.com/bare-swift/swift-websocket) for the protocol:
+
+```swift
+import HTTPServer
+import WebSocket
+
+@Sendable func handle(_ request: Server.Request) async -> Server.Response {
+    guard let head = try? ServerHandshake.response(for: request.head) else {
+        return Server.Response(status: .badRequest)
+    }
+    return Server.Response(switchingProtocols: head) { connection in
+        var socket = WebSocket(partiallyRead: connection.buffered, role: .server)
+        // feed(_:) what connection.stream reads, read() messages, send(_:) replies,
+        // and write(into:) the output back to connection.stream.
+    }
+}
+```
+
+`Examples/Echo` is the complete loop. It passes the [Autobahn](https://github.com/crossbario/autobahn-testsuite) fuzzingclient cases 1–10 in CI.
 
 ## Examples
 
-[Examples/](Examples) has `Serve` (a few routes, drains on SIGTERM or Control-C), `Fetch` (a client on swift-http1's `Call`) and `ServeLoad` (an in-process load test). From `Examples/`: `swift run Serve`, then `swift run Fetch`.
+[Examples/](Examples) has `Serve` (a few routes, drains on SIGTERM or Control-C), `Echo` (a WebSocket echo server, sends close code 1001 on SIGTERM), `Fetch` (a client on swift-http1's `Call`) and `ServeLoad` (an in-process load test). From `Examples/`: `swift run Serve`, then `swift run Fetch`.
 
 ## License
 

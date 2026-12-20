@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Protocol upgrades (RFC-0051 D5): a `Server.Response` with status `101` and an `upgrade` handler (`Response(switchingProtocols:upgrade:)`) hands the connection to the handler as a `Server.Upgraded` (stream, bytes already read, remote address, `isDraining`) once the response is written.
+- Upgraded connections leave keep-alive and the idle timeout. On shutdown their read side is shut down, so the handler sees end of stream and can say goodbye; `serve` still waits for every connection.
+- `Examples/Echo`: a WebSocket echo server on swift-websocket, checked in CI with the Autobahn fuzzingclient (cases 1–10; 12–13 need permessage-deflate, which is not supported).
+
 ## [0.1.1] - 2026-12-19
 
 ### Fixed

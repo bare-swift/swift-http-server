@@ -177,9 +177,11 @@ struct Context: Sendable {
         if response.head.headers[.date] == nil {
             response.head.headers.insert(connection.dateHeader(), for: .date)
         }
-        // While draining, tell the client this connection ends after this response.
+        let upgrade = response.head.status.code == 101 ? response.upgrade : nil
+        // While draining, tell the client this connection ends after this response. An
+        // upgrade keeps its `connection: upgrade`; its handler learns of the drain instead.
         let draining = tracker.isDraining
-        if draining {
+        if draining && upgrade == nil {
             response.head.headers.insert(HeaderValue(static: "close"), for: .connection)
         }
         do {
@@ -199,6 +201,17 @@ struct Context: Sendable {
                 cleanup = c
             }
             try await connection.write(output)
+            if let upgrade {
+                // 3a. The connection now belongs to the upgrade handler.
+                tracker.enterUpgraded(connection.id, connection.stream)
+                let upgraded = Server.Upgraded(
+                    stream: connection.stream, buffered: connection.pending, remoteAddress: remote,
+                    tracker: tracker)
+                connection.consume(connection.pending.count)
+                await upgrade(upgraded)
+                tracker.leaveUpgraded(connection.id)
+                return false
+            }
             return !cleanup.mustCloseConnection && !draining
         } catch {
             try await connection.write(Server.errorResponse(500))
