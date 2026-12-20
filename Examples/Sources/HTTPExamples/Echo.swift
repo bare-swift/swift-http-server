@@ -21,17 +21,22 @@ public enum Echo {
             return response
         }
         do {
-            let head = try ServerHandshake.response(for: request.head)
-            return Server.Response(switchingProtocols: head) { connection in await session(connection) }
+            // permessage-deflate if the client offers it (RFC 7692).
+            let (head, deflate) = try ServerHandshake.response(for: request.head, compression: DeflateConfig())
+            return Server.Response(switchingProtocols: head) { connection in
+                await session(connection, deflate: deflate)
+            }
         } catch {
             return Server.Response(status: .badRequest, body: Array("\(error)\n".utf8))
         }
     }
 
     /// Echoes messages until the close handshake ends, the client goes away, or shutdown
-    /// begins (then it sends close code 1001).
-    public static func session(_ connection: Server.Upgraded, config: WebSocketConfig = WebSocketConfig()) async {
-        var socket = WebSocket(partiallyRead: connection.buffered, role: .server, config: config)
+    /// begins (then it sends close code 1001). Messages are compressed if `deflate` is set.
+    public static func session(
+        _ connection: Server.Upgraded, config: WebSocketConfig = WebSocketConfig(), deflate: NegotiatedDeflate? = nil
+    ) async {
+        var socket = WebSocket(partiallyRead: connection.buffered, role: .server, config: config, deflate: deflate)
         var output: [UInt8] = []
         // Sends whatever the connection has queued: echoes, pongs, close frames.
         func flush() async throws(NetError) {
@@ -79,6 +84,7 @@ public enum Echo {
         case .connectionClosed, .alreadyClosed, .sendAfterClosing: nil
         case .utf8: .invalid
         case .messageTooLong: .size
+        case .compression: .invalid
         default: .protocol
         }
     }

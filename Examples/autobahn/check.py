@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 # Copyright (c) 2026 The bare-swift Project Authors.
 
-"""Fails unless every Autobahn case passed (RFC-0051 W5).
+"""Fails unless every Autobahn case passed (RFC-0051 W5, RFC-0052 P3).
 
-Usage: python3 check.py reports/servers/index.json
+Usage: python3 check.py reports/batches/*.json
 """
 
 import json
@@ -11,8 +11,11 @@ import sys
 
 ACCEPTED = {"OK", "NON-STRICT", "INFORMATIONAL"}
 
-with open(sys.argv[1]) as f:
-    index = json.load(f)
+index = {}
+for path in sys.argv[1:]:
+    with open(path) as f:
+        for agent, cases in json.load(f).items():
+            index.setdefault(agent, {}).update(cases)
 
 failed = []
 counts = {}

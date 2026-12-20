@@ -89,9 +89,12 @@ private struct WSClient {
     var input: [UInt8] = []
 
     /// Connects and completes the handshake; bytes after the response stay in `socket`.
-    static func connect(to address: SocketAddress) async throws -> WSClient {
+    /// With `compression`, it offers permessage-deflate.
+    static func connect(to address: SocketAddress, compression: DeflateConfig? = nil) async throws -> WSClient {
         let stream = try await TCPStream.connect(to: address)
-        let handshake = try ClientHandshake(request: try clientRequest("ws://localhost/"))
+        var request = try clientRequest("ws://localhost/")
+        if let compression { request.headers.insert(try HeaderValue(compression.offer), for: .secWebsocketExtensions) }
+        let handshake = try ClientHandshake(request: request)
         try await stream.write(handshake.request)
         var input: [UInt8] = []
         while true {
@@ -100,7 +103,11 @@ private struct WSClient {
             input += bytes.array
             if let (used, response) = try ClientHandshake.parseResponse(input[...]) {
                 try handshake.verify(response)
-                return WSClient(stream: stream, socket: WebSocket(partiallyRead: input[used...], role: .client))
+                let deflate = try compression.flatMap { config throws(WebSocketError) in
+                    try PerMessageDeflate.negotiateClient(response.headers, config: config)
+                }
+                return WSClient(
+                    stream: stream, socket: WebSocket(partiallyRead: input[used...], role: .client, deflate: deflate))
             }
         }
     }
@@ -161,6 +168,17 @@ private struct WSClient {
             // The server closes the TCP connection first (RFC 6455 §7.1.1).
             #expect(try await client.next() == nil)
             #expect(throws: WebSocketError.connectionClosed) { try client.socket.receivedEOF() }
+        }
+    }
+
+    @Test func compressedEcho() async throws {
+        try await withEcho { address in
+            var client = try await WSClient.connect(to: address, compression: DeflateConfig())
+            defer { client.stream.close() }
+            #expect(client.socket.negotiatedDeflate != nil)
+            let text = String(repeating: "compress me ", count: 1_000)
+            try await client.send(.text(text))
+            #expect(try await client.next() == .text(text))
         }
     }
 
