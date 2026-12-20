@@ -8,7 +8,9 @@ import Net
 ///
 /// After ``begin()``, the server stops accepting, closes connections that are waiting for
 /// a request, lets requests already being served finish (their responses carry
-/// `connection: close`), and then ``Server/serve(_:config:options:handler:)`` returns.
+/// `connection: close`), shuts down the read side of upgraded connections (see
+/// ``Server/Upgraded``), and then ``Server/serve(_:config:options:handler:)`` returns once
+/// every connection has finished.
 ///
 /// One `Shutdown` may be shared by several `serve` calls, for example one per listener.
 public final class Shutdown: Sendable {
@@ -55,6 +57,7 @@ final class Tracker: Sendable {
         var draining = false
         var listeners: [TCPListener] = []
         var waiting: [Int: Entry] = [:]
+        var upgraded: [Int: TCPStream] = [:]
         var nextID = 0
     }
 
@@ -73,6 +76,24 @@ final class Tracker: Sendable {
         }
         for listener in listeners { listener.close() }
         for stream in streams { stream.close() }
+        // Upgraded connections are not closed: their handlers see end of stream and say
+        // goodbye in their own protocol.
+        for stream in state.withLock({ Array($0.upgraded.values) }) { try? stream.shutdown(.read) }
+    }
+
+    /// Records that a connection was upgraded and is now served by an upgrade handler. If
+    /// draining already began, its read side is shut down at once.
+    func enterUpgraded(_ id: Int, _ stream: TCPStream) {
+        let draining = state.withLock { state in
+            state.upgraded[id] = stream
+            return state.draining
+        }
+        if draining { try? stream.shutdown(.read) }
+    }
+
+    /// Records that an upgrade handler returned.
+    func leaveUpgraded(_ id: Int) {
+        state.withLock { _ = $0.upgraded.removeValue(forKey: id) }
     }
 
     /// Closes `listener` on drain, or now if draining already began.

@@ -43,6 +43,13 @@ a second before closing, so the client reads the response rather than a reset.
 and lets requests in progress finish with `connection: close`. Then
 ``Server/serve(_:config:options:handler:)`` returns.
 
+### Protocol upgrades
+
+Answer with ``Server/Response/init(switchingProtocols:upgrade:)`` and, once the `101`
+response is written, the upgrade handler owns the connection as a ``Server/Upgraded``:
+the stream, any bytes the client sent after the request head, and whether shutdown has
+begun. This is how a WebSocket server is built on swift-websocket; see `Examples/Echo`.
+
 ## Topics
 
 ### Serving
@@ -50,3 +57,8 @@ and lets requests in progress finish with `connection: close`. Then
 - ``Server``
 - ``Options``
 - ``Shutdown``
+
+### Upgrades
+
+- ``Server/Upgraded``
+- ``Server/UpgradeHandler``

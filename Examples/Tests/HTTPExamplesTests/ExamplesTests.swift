@@ -8,6 +8,7 @@ import Net
 import Testing
 
 import HTTPExamples
+import WebSocket
 
 /// Starts `Server` on a free port, runs `body` against it, then stops it.
 private func withServer<R>(_ body: (SocketAddress) async throws -> R) async throws -> R {
@@ -80,3 +81,118 @@ private func exchange(_ request: String) async throws -> String {
     }
 }
 
+
+/// A minimal WebSocket client over a `TCPStream`, for the echo tests.
+private struct WSClient {
+    let stream: TCPStream
+    var socket = WebSocket(role: .client)
+    var input: [UInt8] = []
+
+    /// Connects and completes the handshake; bytes after the response stay in `socket`.
+    static func connect(to address: SocketAddress) async throws -> WSClient {
+        let stream = try await TCPStream.connect(to: address)
+        let handshake = try ClientHandshake(request: try clientRequest("ws://localhost/"))
+        try await stream.write(handshake.request)
+        var input: [UInt8] = []
+        while true {
+            let bytes = try await stream.read()
+            guard !bytes.isEmpty else { throw WebSocketError.resetWithoutClosingHandshake }
+            input += bytes.array
+            if let (used, response) = try ClientHandshake.parseResponse(input[...]) {
+                try handshake.verify(response)
+                return WSClient(stream: stream, socket: WebSocket(partiallyRead: input[used...], role: .client))
+            }
+        }
+    }
+
+    mutating func send(_ message: Message) async throws {
+        try socket.send(message)
+        try await flush()
+    }
+
+    mutating func flush() async throws {
+        var output: [UInt8] = []
+        socket.write(into: &output)
+        if !output.isEmpty { try await stream.write(output) }
+    }
+
+    /// The next message, or nil at end of stream.
+    mutating func next() async throws -> Message? {
+        while true {
+            if let message = try socket.read() {
+                try await flush()
+                return message
+            }
+            try await flush()
+            let bytes = try await stream.read()
+            if bytes.isEmpty { return nil }
+            socket.feed(bytes.array)
+        }
+    }
+}
+
+/// Examples/Echo (RFC-0051 D5).
+@Suite struct EchoTests {
+    private func withEcho<R>(shutdown: Shutdown? = nil, _ body: (SocketAddress) async throws -> R) async throws -> R {
+        let listener = try TCPListener.bind(.v4(.loopback, port: 0))
+        let server = Task { await Server.serve(listener, options: Options(shutdown: shutdown), handler: Echo.handle) }
+        let address = try listener.localAddress
+        defer { listener.close() }
+        let result = try await body(address)
+        listener.close()
+        await server.value
+        return result
+    }
+
+    @Test func echoesTextAndBinaryThenCloses() async throws {
+        try await withEcho { address in
+            var client = try await WSClient.connect(to: address)
+            defer { client.stream.close() }
+            try await client.send(.text("hello ✓"))
+            #expect(try await client.next() == .text("hello ✓"))
+            let big = (0..<200_000).map { UInt8(truncatingIfNeeded: $0) }
+            try await client.send(.binary(big))
+            #expect(try await client.next() == .binary(big))
+            try await client.send(.ping(Array("p".utf8)))
+            #expect(try await client.next() == .pong(Array("p".utf8)))
+
+            try await client.send(.close(CloseFrame(code: .normal)))
+            #expect(try await client.next() == .close(CloseFrame(code: .normal)))
+            // The server closes the TCP connection first (RFC 6455 §7.1.1).
+            #expect(try await client.next() == nil)
+            #expect(throws: WebSocketError.connectionClosed) { try client.socket.receivedEOF() }
+        }
+    }
+
+    @Test func plainRequestGets426() async throws {
+        try await withEcho { address in
+            let stream = try await TCPStream.connect(to: address)
+            defer { stream.close() }
+            try await stream.write(Array("GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n".utf8))
+            let reply = String(decoding: try await stream.readToEnd().array, as: UTF8.self)
+            #expect(reply.hasPrefix("HTTP/1.1 426 Upgrade Required\r\n"))
+        }
+    }
+
+    @Test func invalidUTF8IsClosedWith1007() async throws {
+        try await withEcho { address in
+            var client = try await WSClient.connect(to: address)
+            defer { client.stream.close() }
+            try await client.send(.frame(.message([0xC3, 0x28], opcode: .data(.text), isFinal: true)))
+            #expect(try await client.next() == .close(CloseFrame(code: .invalid)))
+        }
+    }
+
+    @Test func shutdownSendsGoingAway() async throws {
+        let shutdown = Shutdown()
+        try await withEcho(shutdown: shutdown) { address in
+            var client = try await WSClient.connect(to: address)
+            defer { client.stream.close() }
+            try await client.send(.text("before"))
+            #expect(try await client.next() == .text("before"))
+            shutdown.begin()
+            let message = try await client.next()
+            #expect(message == .close(CloseFrame(code: .away, reason: "server shutting down")))
+        }
+    }
+}

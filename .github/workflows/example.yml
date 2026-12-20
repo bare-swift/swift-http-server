@@ -2,6 +2,8 @@ name: Example
 
 # Builds and tests Examples, then runs its in-process load test
 # (RFC-0050 V5, V6). The numbers go in the job log for the gate retrospective.
+# The autobahn job runs the Autobahn fuzzingclient against Examples/Echo
+# (RFC-0051 W5) and uploads the report.
 
 on:
   push:
@@ -43,3 +45,37 @@ jobs:
           if kill -0 "$pid" 2>/dev/null; then echo "Serve did not exit"; kill -9 "$pid"; exit 1; fi
           grep -q "received SIGTERM, draining" serve.log
           grep -q "stopped" serve.log
+
+  autobahn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Examples
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift
+        uses: SwiftyLab/setup-swift@latest
+        with:
+          swift-version: "6.4"
+      - name: Build Echo
+        run: swift build -c release --product Echo
+      - name: Autobahn fuzzingclient
+        run: |
+          .build/release/Echo 9001 > echo.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 50); do (exec 3<>/dev/tcp/127.0.0.1/9001) 2>/dev/null && break; sleep 0.2; done
+          docker run --rm --net=host -v "$PWD/autobahn:/config" -v "$PWD/autobahn/reports:/reports" -w / \
+            crossbario/autobahn-testsuite wstest -m fuzzingclient -s /config/fuzzingclient.json
+          kill -TERM "$pid"
+          for i in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+          cat echo.log
+          if kill -0 "$pid" 2>/dev/null; then echo "Echo did not exit"; kill -9 "$pid"; exit 1; fi
+      - name: Check results
+        run: python3 autobahn/check.py autobahn/reports/servers/index.json
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autobahn-report
+          path: Examples/autobahn/reports/servers
