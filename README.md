@@ -69,7 +69,7 @@ import WebSocket
 }
 ```
 
-`Examples/Echo` is the complete loop. It passes the [Autobahn](https://github.com/crossbario/autobahn-testsuite) fuzzingclient cases 1–10 in CI.
+`Examples/Echo` is the complete loop. It negotiates permessage-deflate and passes the [Autobahn](https://github.com/crossbario/autobahn-testsuite) fuzzingclient cases 1–13 in CI, compression cases included.
 
 ## Examples
 

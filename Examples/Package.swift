@@ -18,7 +18,7 @@ let package = Package(
         .package(url: "https://github.com/bare-swift/swift-bytes.git", from: "1.0.0"),
         .package(url: "https://github.com/bare-swift/swift-httpdate.git", from: "0.1.0"),
         .package(url: "https://github.com/bare-swift/swift-signal.git", from: "0.1.0"),
-        .package(url: "https://github.com/bare-swift/swift-websocket.git", from: "0.1.0")
+        .package(url: "https://github.com/bare-swift/swift-websocket.git", from: "0.2.0")
     ],
     targets: [
         .target(
