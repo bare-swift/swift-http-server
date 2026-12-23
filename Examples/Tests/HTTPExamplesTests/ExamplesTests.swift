@@ -7,6 +7,7 @@ import HTTPServer
 import Net
 import Testing
 
+import HTTPClient
 import HTTPExamples
 import WebSocket
 
@@ -39,11 +40,20 @@ private func exchange(_ request: String) async throws -> String {
     }
 }
 
-/// U4: a client GET through swift-http1 against Serve, in the same test run.
+/// Sends `request` with swift-http-client and returns the head and the whole body.
+private func fetch(_ request: RequestHead, body: [UInt8] = []) async throws -> (ResponseHead, [UInt8]) {
+    var config = Config()
+    config.httpStatusAsError = false
+    config.acceptEncoding = nil
+    let response = try await Agent(config: config).send(request, body: body.isEmpty ? .empty : .bytes(Bytes(body)))
+    return (response.head, try await response.body.readAll().array)
+}
+
+/// U4: a client GET through swift-http-client against Serve, in the same test run.
 @Suite struct FetchTests {
     @Test func fetchRoot() async throws {
         let (head, body) = try await withServer { address in
-            try await Client.fetch(RequestHead(method: .get, uri: try URI("http://\(address)/")))
+            try await fetch(RequestHead(method: .get, uri: try URI("http://\(address)/")))
         }
         #expect(head.status == .ok)
         #expect(head.headers[.contentType] == "text/plain")
@@ -52,7 +62,7 @@ private func exchange(_ request: String) async throws -> String {
 
     @Test func fetchMissing() async throws {
         let (head, body) = try await withServer { address in
-            try await Client.fetch(RequestHead(method: .get, uri: try URI("http://\(address)/missing")))
+            try await fetch(RequestHead(method: .get, uri: try URI("http://\(address)/missing")))
         }
         #expect(head.status == .notFound)
         #expect(body.isEmpty)
@@ -63,7 +73,7 @@ private func exchange(_ request: String) async throws -> String {
         let (head, body) = try await withServer { address in
             var request = RequestHead(method: .post, uri: try URI("http://\(address)/echo"))
             request.headers.insert(HeaderValue(payload.count), for: .contentLength)
-            return try await Client.fetch(request, body: payload)
+            return try await fetch(request, body: payload)
         }
         #expect(head.status == .ok)
         #expect(body == payload)
@@ -74,7 +84,7 @@ private func exchange(_ request: String) async throws -> String {
         let (head, body) = try await withServer { address in
             var request = RequestHead(method: .post, uri: try URI("http://\(address)/echo"))
             request.headers.insert(HeaderValue(static: "chunked"), for: .transferEncoding)
-            return try await Client.fetch(request, body: payload)
+            return try await fetch(request, body: payload)
         }
         #expect(head.status == .ok)
         #expect(body == payload)
