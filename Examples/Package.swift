@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Copyright (c) 2026 The bare-swift Project Authors.
 
-// A server, a WebSocket echo server and a client built from swift-http-server, swift-http1 and swift-net. They are
+// A server, a WebSocket echo server and a client built from swift-http-server, swift-http-client and swift-net. They are
 // examples, not published products.
 
 import PackageDescription
@@ -14,7 +14,8 @@ let package = Package(
         .package(path: ".."),
         .package(url: "https://github.com/bare-swift/swift-http1.git", from: "0.1.0"),
         .package(url: "https://github.com/bare-swift/swift-http.git", from: "0.1.0"),
-        .package(url: "https://github.com/bare-swift/swift-net.git", from: "0.3.0"),
+        .package(url: "https://github.com/bare-swift/swift-net.git", from: "0.4.0"),
+        .package(url: "https://github.com/bare-swift/swift-http-client.git", from: "0.1.0"),
         .package(url: "https://github.com/bare-swift/swift-bytes.git", from: "1.0.0"),
         .package(url: "https://github.com/bare-swift/swift-httpdate.git", from: "0.1.0"),
         .package(url: "https://github.com/bare-swift/swift-signal.git", from: "0.1.0"),
@@ -42,7 +43,13 @@ let package = Package(
                 .product(name: "AsyncSignal", package: "swift-signal")
             ]
         ),
-        .executableTarget(name: "Fetch", dependencies: ["HTTPExamples"]),
+        .executableTarget(
+            name: "Fetch",
+            dependencies: [
+                .product(name: "HTTPClient", package: "swift-http-client"),
+                .product(name: "HTTP", package: "swift-http")
+            ]
+        ),
         .executableTarget(
             name: "Echo",
             dependencies: [
@@ -69,7 +76,8 @@ let package = Package(
                 .product(name: "HTTP", package: "swift-http"),
                 .product(name: "Net", package: "swift-net"),
                 .product(name: "Bytes", package: "swift-bytes"),
-                .product(name: "WebSocket", package: "swift-websocket")
+                .product(name: "WebSocket", package: "swift-websocket"),
+                .product(name: "HTTPClient", package: "swift-http-client")
             ]
         )
     ]

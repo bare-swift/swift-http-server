@@ -8,6 +8,7 @@ All notable changes to this package are documented here. The format follows [Kee
 
 - `Examples/Echo` negotiates permessage-deflate (swift-websocket 0.2.0), and the Autobahn CI job now runs cases 1–13, compression cases 12–13 included, in batches (`autobahn/run.sh`) to keep wstest's memory bounded. The library itself is unchanged.
 - `Examples` requires swift-websocket 0.2.1, whose encoder keeps its window across messages, so Echo's compressed replies use context takeover (RFC-0053).
+- `Examples/Fetch` and the example tests use swift-http-client's `Agent` instead of the one-shot example client, which is removed along with its connection helper (RFC-0056). Fetch now takes host names, follows redirects and decodes compressed bodies. `Examples` requires swift-net 0.4.
 
 ## [0.2.0] - 2026-12-20
 

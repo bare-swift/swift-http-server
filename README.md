@@ -73,7 +73,7 @@ import WebSocket
 
 ## Examples
 
-[Examples/](Examples) has `Serve` (a few routes, drains on SIGTERM or Control-C), `Echo` (a WebSocket echo server, sends close code 1001 on SIGTERM), `Fetch` (a client on swift-http1's `Call`) and `ServeLoad` (an in-process load test). From `Examples/`: `swift run Serve`, then `swift run Fetch`.
+[Examples/](Examples) has `Serve` (a few routes, drains on SIGTERM or Control-C), `Echo` (a WebSocket echo server, sends close code 1001 on SIGTERM), `Fetch` (a client on [swift-http-client](https://github.com/bare-swift/swift-http-client)) and `ServeLoad` (an in-process load test). From `Examples/`: `swift run Serve`, then `swift run Fetch`.
 
 ## License
 
